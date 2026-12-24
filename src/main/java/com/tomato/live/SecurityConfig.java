@@ -25,7 +25,8 @@ import java.util.*;
 public class SecurityConfig {
  @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder();}
  @Bean SecurityFilterChain security(HttpSecurity http, JwtFilter filter,ObjectMapper mapper)throws Exception{
-  http.csrf(AbstractHttpConfigurer::disable).sessionManagement(s->s.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
+  http.csrf(AbstractHttpConfigurer::disable).formLogin(AbstractHttpConfigurer::disable).httpBasic(AbstractHttpConfigurer::disable)
+   .sessionManagement(s->s.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
    .authorizeHttpRequests(a->a.requestMatchers("/healthz","/api/auth/**","/api/payments/webhook","/docs/**","/swagger-ui/**","/v3/api-docs/**","/actuator/**").permitAll()
     .requestMatchers("/api/eval/**").permitAll().anyRequest().authenticated())
    .exceptionHandling(e->e.authenticationEntryPoint((request,response,exception)->writeError(mapper,request,response,401,"UNAUTHORIZED","Authentication required"))

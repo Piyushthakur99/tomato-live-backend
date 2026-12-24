@@ -11,9 +11,12 @@ import org.springframework.data.redis.domain.geo.Metrics;
 import org.springframework.http.*;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.context.ApplicationContext;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -61,6 +64,8 @@ class TomatoLiveApplicationTests {
  @Autowired RiderController riderController;
  @Autowired TrackingService tracking;
  @Autowired TrackingController trackingController;
+ @Autowired ApplicationContext applicationContext;
+ @Autowired PasswordEncoder passwordEncoder;
  @MockitoBean StringRedisTemplate redis;
  private GeoOperations<String,String> geo;
  private ValueOperations<String,String> values;
@@ -75,14 +80,29 @@ class TomatoLiveApplicationTests {
  }
 
  @Test void registrationLoginAndOpenApi(){
+  assertTrue(applicationContext.getBeansOfType(UserDetailsService.class).isEmpty());
   assertEquals(HttpStatus.OK,rest.getForEntity("/actuator/health",Map.class).getStatusCode());
   assertEquals(HttpStatus.OK,rest.getForEntity("/v3/api-docs",Map.class).getStatusCode());
   String email="customer-"+UUID.randomUUID()+"@example.com";
   var registered=rest.postForEntity("/api/auth/register",Map.of("email",email,"password","password123","role","CUSTOMER"),ApiDtos.AuthResponse.class);
   assertEquals(HttpStatus.OK,registered.getStatusCode());
+  var account=users.findByEmail(email).orElseThrow();
+  assertNotEquals("password123",account.getPasswordHash());
+  assertTrue(passwordEncoder.matches("password123",account.getPasswordHash()));
   assertEquals(HttpStatus.OK,rest.postForEntity("/api/auth/login",Map.of("email",email,"password","password123"),ApiDtos.AuthResponse.class).getStatusCode());
   var admin=rest.postForEntity("/api/auth/register",Map.of("email","admin-"+UUID.randomUUID()+"@example.com","password","password123","role","ADMIN"),Map.class);
   assertEquals(HttpStatus.FORBIDDEN,admin.getStatusCode());
+ }
+
+ @Test void jwtAuthenticationRejectsInvalidTokensAndEnforcesRiderRole(){
+  var actors=actors(1,1,1,2);
+  String orderId=createOrder(actors.customers().getFirst(),actors.restaurants().getFirst());
+  String orderPath="/api/orders/"+orderId;
+  assertEquals(HttpStatus.OK,get(orderPath,actors.customers().getFirst().token(),Map.class).getStatusCode());
+  assertEquals(HttpStatus.UNAUTHORIZED,get(orderPath,"not-a-valid-jwt",Map.class).getStatusCode());
+  String offersPath="/api/riders/"+actors.riders().getFirst().id()+"/offers";
+  assertEquals(HttpStatus.OK,get(offersPath,actors.riders().getFirst().token(),Map.class).getStatusCode());
+  assertEquals(HttpStatus.FORBIDDEN,get(offersPath,actors.customers().getFirst().token(),Map.class).getStatusCode());
  }
 
  @Test void healthzIsPublic(){
