@@ -26,11 +26,11 @@ The automated suite does not use PostgreSQL or Redis. Docker is unavailable, so 
 ## Deployment status
 
 - Public GitHub repository: [https://github.com/Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend).
-- The current `master` branch was published at commit `5d0467414a700031c13bf20913bf4beb87af4f50` before this local, uncommitted configuration work.
+- Deployment-preparation commit `b6ca53a` is published on `master`; it contains the reviewed Render, Docker, production configuration, health endpoint, and test changes. The unrelated untracked `neon.ts` and npm files were not published.
 - Neon project `weathered-rain-45317160` is linked locally. Its ignored `.env.local` contains credential-free pooled/direct JDBC URLs using `verify-full` and the JVM trust store, plus separate credentials.
 - The ignored pooled and direct JDBC URLs both match the intended Neon production endpoint and database, use separate username/password settings, and require `sslmode=verify-full`. Local DNS resolution failed for both hostnames, so a local JDBC connection was not attempted. Authenticated Neon MCP `SELECT 1` succeeded against the configured project's default production branch. The database has no public application tables, and no migration has run.
 - Upstash confirms the existing Redis database is active on the Free plan with TLS enabled. A prior Lettuce PING succeeded, but the latest credential was exposed in MCP tool history. It must be rotated and the new `rediss://` URL entered directly into the ignored local environment file and Render before deployment; no rotation was performed in this run.
-- No Render deployment was performed; no live application or Swagger URL exists.
+- No Render deployment was performed; no live application or Swagger URL exists. Before deployment, the user must rotate the exposed Upstash credential and enter all Render secret values directly in the Render dashboard; no secrets should be sent in chat.
 - The published Git history includes the obsolete development-only JWT fallback described above. It is removed from current runtime configuration; history was not rewritten.
 
 ## Deployment instructions and configuration
