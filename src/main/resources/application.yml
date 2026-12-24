@@ -1,0 +1,33 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:h2:mem:tomato;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
+    username: ${DATABASE_USERNAME:sa}
+    password: ${DATABASE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+  flyway:
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    redis:
+      enabled: false
+springdoc:
+  swagger-ui:
+    path: /docs
+app:
+  jwt-secret: ${JWT_SECRET:local-development-secret-change-me-change-me-32bytes}
+  webhook-secret: ${WEBHOOK_SECRET:whsec_aiopen_r2_test}
+  eval-enabled: ${EVAL_ACTORS_ENABLED:false}
+  replay-window-seconds: ${WEBHOOK_REPLAY_WINDOW_SECONDS:300}
+  eta-speed-kmph: ${ETA_SPEED_KMPH:25}
