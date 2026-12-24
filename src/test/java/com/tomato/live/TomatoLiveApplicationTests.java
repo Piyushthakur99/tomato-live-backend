@@ -12,6 +12,8 @@ import org.springframework.http.*;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -29,9 +31,23 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
- properties={"app.eval-enabled=true","app.jwt-secret=test-only-jwt-signing-key-32-bytes","app.webhook-secret=whsec_aiopen_r2_test"})
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={"app.eval-enabled=true"})
 class TomatoLiveApplicationTests {
+ private static final String TEST_JWT_SECRET = generateTestSecret();
+ private static final String TEST_WEBHOOK_SECRET = generateTestSecret();
+
+ private static String generateTestSecret() {
+  byte[] secret = new byte[48];
+  new java.security.SecureRandom().nextBytes(secret);
+  return Base64.getEncoder().encodeToString(secret);
+ }
+
+ @DynamicPropertySource
+ static void testSecrets(DynamicPropertyRegistry registry) {
+  registry.add("app.jwt-secret", () -> TEST_JWT_SECRET);
+  registry.add("app.webhook-secret", () -> TEST_WEBHOOK_SECRET);
+ }
+
  @Autowired TestRestTemplate rest;
  @Autowired OrderRepository orders;
  @Autowired RiderRepository riders;
@@ -67,6 +83,12 @@ class TomatoLiveApplicationTests {
   assertEquals(HttpStatus.OK,rest.postForEntity("/api/auth/login",Map.of("email",email,"password","password123"),ApiDtos.AuthResponse.class).getStatusCode());
   var admin=rest.postForEntity("/api/auth/register",Map.of("email","admin-"+UUID.randomUUID()+"@example.com","password","password123","role","ADMIN"),Map.class);
   assertEquals(HttpStatus.FORBIDDEN,admin.getStatusCode());
+ }
+
+ @Test void healthzIsPublic(){
+  var response=rest.getForEntity("/healthz",String.class);
+  assertEquals(HttpStatus.OK,response.getStatusCode());
+  assertEquals("ok",response.getBody());
  }
 
  @Test void evalActorsArePersistedAndReturnWorkingRoleTokens(){
@@ -239,12 +261,12 @@ class TomatoLiveApplicationTests {
  private String signature(String raw){
   try{
    String timestamp=String.valueOf(Instant.now().getEpochSecond());
-   Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec("whsec_aiopen_r2_test".getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+   Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(TEST_WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
    byte[] digest=mac.doFinal((timestamp+"."+raw).getBytes(StandardCharsets.UTF_8));return "t="+timestamp+",v1="+HexFormat.of().formatHex(digest);
   }catch(Exception e){throw new AssertionError(e);}
  }
  private String subject(String token){
-  return new JwtService("test-only-jwt-signing-key-32-bytes").parse(token).getSubject();
+  return new JwtService(TEST_JWT_SECRET).parse(token).getSubject();
  }
  private String readFirstSseEvent(String path,String token)throws Exception{
   URL url=new URL(rest.getRootUri()+path);HttpURLConnection connection=(HttpURLConnection)url.openConnection();

@@ -27,7 +27,7 @@ springdoc:
     path: /docs
 app:
   jwt-secret: ${JWT_SECRET}
-  webhook-secret: ${WEBHOOK_SECRET:whsec_aiopen_r2_test}
+  webhook-secret: ${WEBHOOK_SECRET}
   eval-enabled: ${EVAL_ACTORS_ENABLED:false}
   replay-window-seconds: ${WEBHOOK_REPLAY_WINDOW_SECONDS:300}
   eta-speed-kmph: ${ETA_SPEED_KMPH:25}

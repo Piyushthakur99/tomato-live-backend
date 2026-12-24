@@ -2,19 +2,21 @@ services:
   - type: web
     name: tomato-live-backend
     runtime: docker
-    plan: 1c-2g
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /actuator/health
+    healthCheckPath: /healthz
     autoDeployTrigger: 'off'
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
       - key: WEBHOOK_SECRET
-        value: whsec_aiopen_r2_test
+        sync: false
       - key: EVAL_ACTORS_ENABLED
         value: "true"
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
         sync: false
       - key: DATABASE_USERNAME
         sync: false

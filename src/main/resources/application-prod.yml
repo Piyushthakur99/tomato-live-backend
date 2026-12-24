@@ -3,12 +3,30 @@ spring:
     url: ${DATABASE_URL}
     username: ${DATABASE_USERNAME}
     password: ${DATABASE_PASSWORD}
+    hikari:
+      connection-timeout: 10000
+      validation-timeout: 3000
+      maximum-pool-size: 4
+      minimum-idle: 0
+      idle-timeout: 60000
+      data-source-properties:
+        connectTimeout: 10
+        socketTimeout: 30
+  flyway:
+    url: ${DATABASE_URL_UNPOOLED}
+    user: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    jdbc-properties:
+      connectTimeout: 10
+      socketTimeout: 30
   jpa:
     hibernate:
       ddl-auto: validate
   data:
     redis:
       url: ${REDIS_URL}
+      connect-timeout: 3s
+      timeout: 3s
 app:
   jwt-secret: ${JWT_SECRET}
   webhook-secret: ${WEBHOOK_SECRET}
