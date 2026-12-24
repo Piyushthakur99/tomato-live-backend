@@ -13,7 +13,7 @@ Status meanings: **Implemented** describes the code path; **Automated** means a 
 | M7 Support | Deterministic DB-backed status/location/ETA/delay responses and unavailable-data responses | Real order status, delay classification, missing-order response | No LLM used; not needed |
 | Exact evaluation routes | All requested route mappings exist; actors create DB users and return role tokens/capacities | Actor creation/token use, offers shape, order/status/location/payment/tracking/support routes | No external evaluation runner |
 | OpenAPI | `/v3/api-docs`, `/docs` | OpenAPI test | Final packaged-JAR HTTP check: docs 200, api-docs 3.1.0 |
-| Deployment | Render Free Docker service and production settings exist; datasource URL normalization is implemented locally | Maven packaging and configuration review | **Latest deployment failed; fix not yet published or deployed** |
+| Deployment | Render Free Docker service and production settings exist; datasource URL normalization is published | Maven packaging and configuration review | **Awaiting secret rotation and manual redeploy; no live verification** |
 
 ## Test results
 
@@ -26,11 +26,11 @@ The automated suite does not use PostgreSQL or Redis. Docker is unavailable, so 
 ## Deployment status
 
 - Public GitHub repository: [https://github.com/Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend).
-- The prior deployment preparation is published on `master` at `0f5dc40`. The current datasource URL fix and focused tests are local changes awaiting commit/push; the unrelated untracked `neon.ts` and npm files remain untouched.
+- The prior deployment preparation is published on `master` at `0f5dc40`; the datasource URL fix and focused tests are published in `d6a7bf1`. The unrelated untracked `neon.ts` and npm files remain untouched and unpublished.
 - Neon project `weathered-rain-45317160` is linked locally. Its ignored `.env.local` contains credential-free pooled/direct JDBC URLs using `verify-full` and the JVM trust store, plus separate credentials.
 - The ignored pooled and direct JDBC URLs target the same Neon database, use separate username/password settings, and require `sslmode=verify-full`. Local DNS resolution previously failed for both hostnames, so local JDBC connectivity remains untested. Authenticated Neon MCP `SELECT 1` succeeded; the target database is `neondb` with zero public base tables. No migration has run.
 - Upstash's `REDIS_URL` variable name is present in Render; its value and live connectivity were not inspected in this database-configuration pass. A focused test confirms Lettuce accepts TLS `rediss://` URLs.
-- Render has a Free Docker Web Service, Blueprint-managed from `master`, at [https://tomato-live-backend-yptt.onrender.com](https://tomato-live-backend-yptt.onrender.com). Its latest deployment of `0f5dc40` failed at startup; the Render log contains Hikari's `url must start with "jdbc"` error. The application maps `DATABASE_URL` to `spring.datasource.url`, while Flyway maps `DATABASE_URL_UNPOOLED` to its direct migration URL; both use the separate `DATABASE_USERNAME` and `DATABASE_PASSWORD` variables. The local fix normalizes PostgreSQL provider URLs and rejects non-PostgreSQL JDBC URLs in the `prod` profile. Render has the expected database, Redis, JWT, webhook, profile, and evaluation variable names, with no `SPRING_DATASOURCE_URL` override; values were not inspected.
+- Render has a Free Docker Web Service, Blueprint-managed from `master`, at [https://tomato-live-backend-yptt.onrender.com](https://tomato-live-backend-yptt.onrender.com). Its latest deployment of `0f5dc40` failed at startup; the Render log contains Hikari's `url must start with "jdbc"` error. The fix is published in `d6a7bf1`, but the service remains on the failed deployment because automatic deploys are off. The application maps `DATABASE_URL` to `spring.datasource.url`, while Flyway maps `DATABASE_URL_UNPOOLED` to its direct migration URL; both use the separate `DATABASE_USERNAME` and `DATABASE_PASSWORD` variables. The fix normalizes PostgreSQL provider URLs and rejects non-PostgreSQL JDBC URLs in the `prod` profile. Render has the expected database, Redis, JWT, webhook, profile, and evaluation variable names, with no `SPRING_DATASOURCE_URL` override; values were not inspected.
 - GET requests to `/healthz`, `/docs`, and `/v3/api-docs` at the public URL were unreachable. No customer/API smoke tests or live application health checks succeeded. The service is not live; no production migration has run.
 - The published Git history includes the obsolete development-only JWT fallback described above. It is removed from current runtime configuration; history was not rewritten.
 
@@ -78,7 +78,7 @@ SSE tracking emits an initial current snapshot, has no event-ID replay (`Last-Ev
 
 ## Remaining limitations
 
-- Deployment is not yet verified. The Render environment has the expected variable names, but values were deliberately not read; check that their values are correct and that any credential included in an IDE selection is rotated before production use. Publish the tested datasource fix, deploy it to the existing Free service, inspect startup logs, and test the public endpoints.
+- Deployment is not yet verified. The Render environment has the expected variable names, but values were deliberately not read. A secret-like value appeared in an IDE selection, so rotate `JWT_SECRET` directly in Render before deployment. Then manually deploy the latest `master` commit, inspect startup logs, and test the public endpoints.
 - System DNS does not resolve Neon endpoints, although public resolvers do. No migrations have been run.
 - V1 uses PostgreSQL-compatible types and constraints and contains no destructive statements or extensions. It appears compatible with a fresh database, but has not been applied to Neon. Candidate missing indexes include `offers(order_id)` and query-specific indexes for pending-offer expiry and ready-order dispatch.
 - Production startup automatically runs Flyway. The target Neon production database was confirmed empty and the current deployment request authorizes the initial Flyway migration at service startup. Docker is unavailable locally, so the container build remains unverified.
