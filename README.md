@@ -48,7 +48,7 @@ Compose starts PostgreSQL and Redis with persistent volumes and waits for both h
 | PORT | Render-provided HTTP port | 10000 on Render |
 | SERVER_PORT | Local fallback HTTP port | 8080 |
 
-For Render, the application reads Render's `PORT` first (normally `10000`) and falls back to `SERVER_PORT`. Use credential-free Neon JDBC URLs such as `jdbc:postgresql://<host>/<database>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`, with the username and password set separately. Use Neon's pooled URL for `DATABASE_URL` application traffic and its direct (non-pooled) URL for the required `DATABASE_URL_UNPOOLED` Flyway migrations. Upstash TCP Redis must use a `rediss://default:<token>@<host>:<port>` URL.
+For Render, the application reads Render's `PORT` first (normally `10000`) and falls back to `SERVER_PORT`. Neon `jdbc:postgresql://` URLs and provider `postgresql://`/`postgres://` URLs are accepted; provider URLs are normalized to JDBC and any embedded user-info is removed. Set `DATABASE_USERNAME` and `DATABASE_PASSWORD` separately, and preserve the URL's TLS options. Use Neon's pooled URL for `DATABASE_URL` application traffic and its direct (non-pooled) URL for the required `DATABASE_URL_UNPOOLED` Flyway migrations. Upstash TCP Redis must use a `rediss://default:<token>@<host>:<port>` URL.
 
 ## API
 - `POST /api/auth/register`
@@ -81,13 +81,13 @@ READY orders are durable dispatch work in PostgreSQL. A scheduled worker polls t
 This is database-backed polling, not Redis Streams. It avoids a second durability system for this assessment, at the cost of polling and a one-second dispatch interval. Multi-instance polling is serialized by database row locks.
 
 ## Production configuration
-Activate the `prod` profile and supply JDBC `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `REDIS_URL`, a 32-byte-or-longer `JWT_SECRET`, `WEBHOOK_SECRET`, `EVAL_ACTORS_ENABLED=true`, and `SERVER_PORT`. The application uses the pooled database URL for normal traffic; Flyway requires and uses the direct URL. Do not use example passwords. Compose is a self-contained persistent deployment starting point; external providers should supply their own persistent PostgreSQL and Redis URLs.
+Activate the `prod` profile and supply PostgreSQL JDBC or provider-scheme `DATABASE_URL` and `DATABASE_URL_UNPOOLED` values, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `REDIS_URL`, a 32-byte-or-longer `JWT_SECRET`, `WEBHOOK_SECRET`, and `EVAL_ACTORS_ENABLED=true`. The application uses the pooled database URL for normal traffic; Flyway requires and uses the direct URL. Do not use example passwords. Compose is a self-contained persistent deployment starting point; external providers should supply their own persistent PostgreSQL and Redis URLs.
 
 ## Deployment
-Deployment target: Render (Docker web service), Neon (managed PostgreSQL), and Upstash (managed Redis). [render.yaml](./render.yaml) describes the Render service and prompts for credentials; it does not create Neon/Upstash accounts or services. Use the same region for all services.
+Deployment target: Render (Docker web service), the existing Neon PostgreSQL database, and the existing Upstash Redis database. [render.yaml](./render.yaml) describes the Render service and prompts for credentials; it does not create Neon/Upstash accounts or services. Use the same region for all services.
 
-1. Use the Neon pooled connection for `DATABASE_URL` and direct (non-pooled) connection for `DATABASE_URL_UNPOOLED`, both converted to credential-free `jdbc:postgresql://<Neon-host>/<database>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` URLs. Set `DATABASE_USERNAME` and `DATABASE_PASSWORD` separately from Neon’s connection details. Do not use raw `postgresql://` strings or embed credentials in either JDBC URL.
-2. Create Upstash Redis and copy its TCP/TLS connection URL into `REDIS_URL` as `rediss://default:<token>@<endpoint>:<port>`. Do not use Upstash REST credentials.
+1. Use the Neon pooled connection for `DATABASE_URL` and direct (non-pooled) connection for `DATABASE_URL_UNPOOLED`. Either provide credential-free `jdbc:postgresql://` URLs or Neon `postgresql://`/`postgres://` URLs; the application normalizes the latter and strips embedded user-info. Set `DATABASE_USERNAME` and `DATABASE_PASSWORD` separately from Neon’s connection details, and preserve TLS options (prefer `sslmode=verify-full` with the JVM SSL factory).
+2. Use the existing Upstash Redis database and copy its current TCP/TLS connection URL into `REDIS_URL` as `rediss://default:<token>@<endpoint>:<port>`. After credential rotation, update both the ignored local `.env.local` and Render directly. Do not use Upstash REST credentials.
 3. Generate a JWT secret locally without displaying it, then paste it directly into Render's `JWT_SECRET` secret field:
 
    ```powershell
@@ -101,7 +101,7 @@ Deployment target: Render (Docker web service), Neon (managed PostgreSQL), and U
    ```
 
 4. Keep `SPRING_PROFILES_ACTIVE=prod` and `EVAL_ACTORS_ENABLED=true`; enter `WEBHOOK_SECRET` as a Render secret using the required assessment value. Render supplies `PORT`; the application binds to it. Render's lightweight health-check path is `/healthz`; use `/actuator/health` separately for dependency diagnostics.
-5. The Blueprint selects Render's Free web-service plan, keeps automatic deploys off, and adds no disk or paid datastores. Connect the GitHub repository and deploy manually only after reviewing the migration and security blockers in [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md).
+5. The Blueprint selects Render's Free web-service plan, keeps automatic deploys off, and adds no disk or paid datastores. Connect the GitHub repository and deploy manually only after reviewing the migration and security blockers in [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md). Flyway runs automatically on application startup; the target database was verified empty, but no migration has been applied.
 
 Render supports streamed HTTP responses; SSE sends comments every 20 seconds and closes after five minutes. Render documents HTTP responses up to 100 minutes. See [Render web services](https://render.com/docs/web-services), [Neon TLS](https://neon.com/docs/connect/connect-securely), and [Upstash Redis TLS URLs](https://upstash.com/docs/redis/howto/connect-client).
 
@@ -112,9 +112,9 @@ Render supports streamed HTTP responses; SSE sends comments every 20 seconds and
 - Upstash Redis Free provides 250 MB data, 500,000 commands/month, 10 GB bandwidth and one database. Rider scans, location updates and dispatch lookups consume commands; hitting limits can make those operations fail until reset.
 - Do not send synthetic keep-alive traffic. Accept cold starts and monitor each provider's usage dashboard. Render may suspend a Free service that initiates unusually high public traffic, including requests to Neon and Upstash.
 
-**Live URL:** not deployed. The public GitHub repository is available at [Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend). Render, Neon, and Upstash provisioning and live endpoint verification remain pending; see [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md).
+**Render service:** [tomato-live-backend](https://tomato-live-backend-yptt.onrender.com) exists as a Free Docker web service. Its latest deployment (`0f5dc40`) failed during startup; Render logs confirm Hikari rejected a datasource URL that did not begin with `jdbc`. The application maps `DATABASE_URL` to `spring.datasource.url`; Render has the expected database, Redis, JWT, webhook, profile, and evaluation variable names, and no `SPRING_DATASOURCE_URL` override. Values were not inspected. The URL normalization fix is tested locally but has not yet been published or deployed; the public application and provider connectivity are not verified. See [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md).
 
 ## Known verification limits
 - Automated integration tests use real Spring/JPA transactions with H2 and a mocked Redis adapter; PostgreSQL, Redis expiry/GEO behavior, and Docker Compose were unavailable locally.
-- No live deployment provider credentials or public URL were configured.
+- The public Render URL exists, but the latest deployment failed and health/docs HTTP probes were unreachable. Docker is not installed locally; Render must build the container after the environment is corrected.
 - Dispatch uses PostgreSQL polling rather than Redis Streams.

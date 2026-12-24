@@ -13,24 +13,25 @@ Status meanings: **Implemented** describes the code path; **Automated** means a 
 | M7 Support | Deterministic DB-backed status/location/ETA/delay responses and unavailable-data responses | Real order status, delay classification, missing-order response | No LLM used; not needed |
 | Exact evaluation routes | All requested route mappings exist; actors create DB users and return role tokens/capacities | Actor creation/token use, offers shape, order/status/location/payment/tracking/support routes | No external evaluation runner |
 | OpenAPI | `/v3/api-docs`, `/docs` | OpenAPI test | Final packaged-JAR HTTP check: docs 200, api-docs 3.1.0 |
-| Deployment | Render Blueprint, Neon JDBC/TLS, Upstash rediss, Render `PORT`, Flyway, health check, and SSE keepalive prepared | Not run | **Not deployed; no URL** |
+| Deployment | Render Free Docker service and production settings exist; datasource URL normalization is implemented locally | Maven packaging and configuration review | **Latest deployment failed; fix not yet published or deployed** |
 
 ## Test results
 
-Latest `mvn clean verify`: **10 tests passed, 0 failed, 0 skipped**, and the executable JAR was packaged. The tests use a real Spring application, HTTP requests, and JPA transactions with H2; Redis is mocked. Test-only JWT and webhook signing keys are generated at runtime. The `/healthz` standalone test constructs only the controller, with no database or Redis beans, and the integration test confirms it is public. `git diff --check` passed. The production application was not started locally.
+Latest `mvn clean verify`: **15 tests passed, 0 failed, 0 skipped**, and the executable JAR was packaged. This run includes five focused datasource/Flyway/Redis URL tests covering PostgreSQL URI normalization, separated credentials, direct Flyway configuration, timeout preservation, and Lettuce TLS URL parsing. The broader tests use a real Spring application, HTTP requests, and JPA transactions with H2; Redis is mocked for application tests. Test-only JWT and webhook signing keys are generated at runtime. The `/healthz` standalone test constructs only the controller, with no database or Redis beans, and the integration test confirms it is public. `git diff --check` passed. The production application was not started locally.
 
-The current tracked working tree contains no provider tokens, database passwords, JWT secrets, or webhook secrets. Published Git history still contains an obsolete development JWT fallback and a hard-coded test webhook fixture; these remain because history rewriting was not authorized. The current test source no longer contains the fixture. Treat the historical fixture as public and do not use it with a real payment provider. `.env.local` is ignored and untracked. The latest Upstash credential was exposed in MCP tool history; rotate it again before deployment. No further rotation was performed.
+No operational provider tokens, database passwords, JWT secrets, or webhook secrets are tracked; `.env.example` contains only placeholders/sample values. Published Git history still contains an obsolete development JWT fallback and a hard-coded test webhook fixture; these remain because history rewriting was not authorized. The current test source no longer contains the fixture. Treat the historical fixture as public and do not use it with a real payment provider. `.env.local` remains ignored and untracked. The previously exposed Upstash credential was reset with the user's approval; the new credential was not retrieved through MCP. A read-only post-reset `PING` through the Upstash integration returned `PONG`, but a TLS authentication/PING using the current local `REDIS_URL` was rejected, confirming that value is stale and must be replaced manually before application use. A fresh JWT secret was generated locally and stored in `.env.local`; its value is not reported.
 
 The automated suite does not use PostgreSQL or Redis. Docker is unavailable, so the container image build and Compose were not executed. Actual Redis GEO/expiry behavior, PostgreSQL lock behavior, and live HTTP checks remain unverified.
 
 ## Deployment status
 
 - Public GitHub repository: [https://github.com/Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend).
-- Deployment-preparation commit `b6ca53a` is published on `master`; it contains the reviewed Render, Docker, production configuration, health endpoint, and test changes. The unrelated untracked `neon.ts` and npm files were not published.
+- The prior deployment preparation is published on `master` at `0f5dc40`. The current datasource URL fix and focused tests are local changes awaiting commit/push; the unrelated untracked `neon.ts` and npm files remain untouched.
 - Neon project `weathered-rain-45317160` is linked locally. Its ignored `.env.local` contains credential-free pooled/direct JDBC URLs using `verify-full` and the JVM trust store, plus separate credentials.
-- The ignored pooled and direct JDBC URLs both match the intended Neon production endpoint and database, use separate username/password settings, and require `sslmode=verify-full`. Local DNS resolution failed for both hostnames, so a local JDBC connection was not attempted. Authenticated Neon MCP `SELECT 1` succeeded against the configured project's default production branch. The database has no public application tables, and no migration has run.
-- Upstash confirms the existing Redis database is active on the Free plan with TLS enabled. A prior Lettuce PING succeeded, but the latest credential was exposed in MCP tool history. It must be rotated and the new `rediss://` URL entered directly into the ignored local environment file and Render before deployment; no rotation was performed in this run.
-- No Render deployment was performed; no live application or Swagger URL exists. Before deployment, the user must rotate the exposed Upstash credential and enter all Render secret values directly in the Render dashboard; no secrets should be sent in chat.
+- The ignored pooled and direct JDBC URLs target the same Neon database, use separate username/password settings, and require `sslmode=verify-full`. Local DNS resolution previously failed for both hostnames, so local JDBC connectivity remains untested. Authenticated Neon MCP `SELECT 1` succeeded; the target database is `neondb` with zero public base tables. No migration has run.
+- Upstash's `REDIS_URL` variable name is present in Render; its value and live connectivity were not inspected in this database-configuration pass. A focused test confirms Lettuce accepts TLS `rediss://` URLs.
+- Render has a Free Docker Web Service, Blueprint-managed from `master`, at [https://tomato-live-backend-yptt.onrender.com](https://tomato-live-backend-yptt.onrender.com). Its latest deployment of `0f5dc40` failed at startup; the Render log contains Hikari's `url must start with "jdbc"` error. The application maps `DATABASE_URL` to `spring.datasource.url`, while Flyway maps `DATABASE_URL_UNPOOLED` to its direct migration URL; both use the separate `DATABASE_USERNAME` and `DATABASE_PASSWORD` variables. The local fix normalizes PostgreSQL provider URLs and rejects non-PostgreSQL JDBC URLs in the `prod` profile. Render has the expected database, Redis, JWT, webhook, profile, and evaluation variable names, with no `SPRING_DATASOURCE_URL` override; values were not inspected.
+- GET requests to `/healthz`, `/docs`, and `/v3/api-docs` at the public URL were unreachable. No customer/API smoke tests or live application health checks succeeded. The service is not live; no production migration has run.
 - The published Git history includes the obsolete development-only JWT fallback described above. It is removed from current runtime configuration; history was not rewritten.
 
 ## Deployment instructions and configuration
@@ -39,8 +40,8 @@ Use [render.yaml](./render.yaml) to configure one Render Docker web service on `
 
 | Variable | Exact expected format |
 |---|---|
-| `DATABASE_URL` | Pooled `jdbc:postgresql://<Neon-host>/<database>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` |
-| `DATABASE_URL_UNPOOLED` | Required direct, non-pooled JDBC URL for Flyway, same TLS settings |
+| `DATABASE_URL` | Pooled `jdbc:postgresql://...` or provider `postgresql://...` / `postgres://...` URL |
+| `DATABASE_URL_UNPOOLED` | Direct, non-pooled JDBC or provider-scheme PostgreSQL URL for Flyway |
 | `DATABASE_USERNAME` | Neon database username |
 | `DATABASE_PASSWORD` | Neon password, entered only in Render secret field |
 | `REDIS_URL` | `rediss://default:<Upstash-TCP-token>@<endpoint>:<port>` |
@@ -51,7 +52,7 @@ Use [render.yaml](./render.yaml) to configure one Render Docker web service on `
 | `PORT` | Supplied by Render; application honors it |
 | `SERVER_PORT` | Optional local fallback |
 
-Both Neon URLs must be credential-free JDBC URLs; use the pooled endpoint for app traffic and the required direct endpoint for Flyway. `sslmode=verify-full` plus the Java system SSL factory requires TLS and validates the server certificate and hostname using the JVM trust store. Upstash must use its TCP/TLS `rediss://` URL rather than REST credentials. The production profile bounds Hikari's pool to four connections, closes idle connections, and uses finite database-pool and Redis timeouts; it does not add application-level infinite retries. Flyway runs automatically on startup and Hibernate validates the migrated schema. Production health includes one database check and a Redis ping, with health details hidden by Spring Boot's default. SSE comments are sent every 20 seconds; this app's stream expires after five minutes.
+Both Neon URLs may use JDBC or provider PostgreSQL schemes. Provider URLs are converted to `jdbc:postgresql://` and embedded user-info is stripped; set database credentials separately. Use the pooled endpoint for app traffic and the direct endpoint for Flyway. Preserve TLS options; `sslmode=verify-full` plus the Java system SSL factory requires TLS and validates the server certificate and hostname using the JVM trust store. Upstash must use its TCP/TLS `rediss://` URL rather than REST credentials. The production profile bounds Hikari's pool to four connections, closes idle connections, and uses finite database-pool and Redis timeouts; it does not add application-level infinite retries. Flyway runs automatically on startup and Hibernate validates the migrated schema. Production health includes one database check and a Redis ping, with health details hidden by Spring Boot's default. SSE comments are sent every 20 seconds; this app's stream expires after five minutes.
 
 ### Strict $0 constraints
 
@@ -77,7 +78,7 @@ SSE tracking emits an initial current snapshot, has no event-ID replay (`Last-Ev
 
 ## Remaining limitations
 
-- Render creation remains pending. After deployment, test the public URL for health, docs, actor-token role authentication, order/payment/rider flows, SSE, and support before reporting it live.
+- Deployment is not yet verified. The Render environment has the expected variable names, but values were deliberately not read; check that their values are correct and that any credential included in an IDE selection is rotated before production use. Publish the tested datasource fix, deploy it to the existing Free service, inspect startup logs, and test the public endpoints.
 - System DNS does not resolve Neon endpoints, although public resolvers do. No migrations have been run.
 - V1 uses PostgreSQL-compatible types and constraints and contains no destructive statements or extensions. It appears compatible with a fresh database, but has not been applied to Neon. Candidate missing indexes include `offers(order_id)` and query-specific indexes for pending-offer expiry and ready-order dispatch.
 - Production startup automatically runs Flyway. The target Neon production database was confirmed empty and the current deployment request authorizes the initial Flyway migration at service startup. Docker is unavailable locally, so the container build remains unverified.
