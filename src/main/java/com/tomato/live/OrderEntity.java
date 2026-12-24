@@ -20,6 +20,8 @@ public class OrderEntity {
  private boolean paymentVerified;
  private Instant createdAt=Instant.now();
  private Instant updatedAt=Instant.now();
+ @Column(nullable=false) private int dispatchAttempts;
+ private Instant nextDispatchAt;
  private double destinationLat=23.2599;
  private double destinationLng=77.4126;
  public UUID getId(){return id;} public void setId(UUID id){this.id=id;}
@@ -32,6 +34,8 @@ public class OrderEntity {
  public boolean isPaymentVerified(){return paymentVerified;} public void setPaymentVerified(boolean v){paymentVerified=v;}
  public Instant getCreatedAt(){return createdAt;} public void setCreatedAt(Instant v){createdAt=v;}
  public Instant getUpdatedAt(){return updatedAt;} public void setUpdatedAt(Instant v){updatedAt=v;}
+ public int getDispatchAttempts(){return dispatchAttempts;} public void setDispatchAttempts(int v){dispatchAttempts=v;}
+ public Instant getNextDispatchAt(){return nextDispatchAt;} public void setNextDispatchAt(Instant v){nextDispatchAt=v;}
  public double getDestinationLat(){return destinationLat;} public void setDestinationLat(double v){destinationLat=v;}
  public double getDestinationLng(){return destinationLng;} public void setDestinationLng(double v){destinationLng=v;}
 }

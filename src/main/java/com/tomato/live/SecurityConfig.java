@@ -2,6 +2,7 @@ package com.tomato.live;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -23,12 +24,18 @@ import java.util.*;
 @Configuration @EnableMethodSecurity
 public class SecurityConfig {
  @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder();}
- @Bean SecurityFilterChain security(HttpSecurity http, JwtFilter filter)throws Exception{
+ @Bean SecurityFilterChain security(HttpSecurity http, JwtFilter filter,ObjectMapper mapper)throws Exception{
   http.csrf(AbstractHttpConfigurer::disable).sessionManagement(s->s.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
    .authorizeHttpRequests(a->a.requestMatchers("/api/auth/**","/api/payments/webhook","/docs/**","/swagger-ui/**","/v3/api-docs/**","/actuator/**").permitAll()
     .requestMatchers("/api/eval/**").permitAll().anyRequest().authenticated())
+   .exceptionHandling(e->e.authenticationEntryPoint((request,response,exception)->writeError(mapper,request,response,401,"UNAUTHORIZED","Authentication required"))
+    .accessDeniedHandler((request,response,exception)->writeError(mapper,request,response,403,"FORBIDDEN","Forbidden")))
    .addFilterBefore(filter,UsernamePasswordAuthenticationFilter.class);
   return http.build();
+ }
+ private static void writeError(ObjectMapper mapper,HttpServletRequest request,HttpServletResponse response,int status,String code,String message)throws IOException{
+  response.setStatus(status);response.setContentType("application/json");
+  mapper.writeValue(response.getOutputStream(),new ApiDtos.ErrorResponse(java.time.Instant.now().toString(),status,code,message,request.getRequestURI()));
  }
  @Component
  static class JwtFilter extends OncePerRequestFilter {

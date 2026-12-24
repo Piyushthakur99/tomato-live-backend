@@ -6,6 +6,7 @@ import org.springframework.data.geo.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +21,7 @@ public class EvalController {
   this.enabled=enabled;this.users=users;this.customers=customers;this.restaurants=restaurants;this.riders=riders;this.passwords=passwords;this.jwt=jwt;this.redis=redis;
  }
  @PostMapping("/actors")
+ @Transactional
  public ApiDtos.EvalResponse actors(@Valid @RequestBody ApiDtos.EvalRequest r){
   if(!enabled)throw new ApiExceptionHandler.ApiException(HttpStatus.NOT_FOUND,"NOT_FOUND","Evaluation actor generation is disabled");
   var riderActors=new ArrayList<ApiDtos.EvalActor>();var restaurantActors=new ArrayList<ApiDtos.EvalActor>();var customerActors=new ArrayList<ApiDtos.EvalActor>();
@@ -34,9 +36,10 @@ public class EvalController {
   int capacity=r.rider_capacity()==null?2:r.rider_capacity();
   for(int i=0;i<r.riders();i++){
    var u=user("eval_rider_"+UUID.randomUUID(),UserAccount.Role.RIDER);var rr=new Rider();rr.setUser(u);rr.setCapacity(capacity);rr=riders.save(rr);
-   try{redis.opsForGeo().add("riders:geo",new Point(r.near().lng(),r.near().lat()),rr.getId().toString());
-    redis.opsForValue().set("rider:"+rr.getId()+":ping","eval",60,TimeUnit.SECONDS);
-   }catch(Exception ignored){}
+   redis.opsForGeo().add("riders:geo",new Point(r.near().lng(),r.near().lat()),rr.getId().toString());
+   redis.opsForValue().set("rider:"+rr.getId()+":ping","eval",60,TimeUnit.SECONDS);
+   redis.opsForValue().set("rider:"+rr.getId()+":lat",String.valueOf(r.near().lat()),60,TimeUnit.SECONDS);
+   redis.opsForValue().set("rider:"+rr.getId()+":lng",String.valueOf(r.near().lng()),60,TimeUnit.SECONDS);
    riderActors.add(new ApiDtos.EvalActor(rr.getId().toString(),jwt.createToken(u),capacity));
   }
   return new ApiDtos.EvalResponse(riderActors,restaurantActors,customerActors);

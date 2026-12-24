@@ -14,7 +14,7 @@ public class JwtService {
   private final SecretKey key;
   public JwtService(@Value("${app.jwt-secret}") String secret) {
     byte[] bytes=secret.getBytes(StandardCharsets.UTF_8);
-    if(bytes.length<32) bytes=Arrays.copyOf(bytes,32);
+    if(bytes.length<32)throw new IllegalArgumentException("JWT_SECRET must contain at least 32 bytes");
     key=Keys.hmacShaKeyFor(bytes);
   }
   public String createToken(UserAccount u){

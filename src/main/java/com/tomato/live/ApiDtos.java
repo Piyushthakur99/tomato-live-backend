@@ -1,6 +1,7 @@
 package com.tomato.live;
 
 import jakarta.validation.constraints.*;
+import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.util.*;
 
@@ -16,7 +17,7 @@ class ApiDtos {
  record LocationRequest(@DecimalMin("-90") @DecimalMax("90") double latitude,
                         @DecimalMin("-180") @DecimalMax("180") double longitude,@NotBlank String timestamp){}
  record EvalRequest(@Min(1)@Max(100) int riders,@Min(1)@Max(20) int restaurants,@Min(1)@Max(100) int customers,
-                    Near near,@Min(1)@Max(10) Integer rider_capacity){}
+                    @NotNull @Valid Near near,@Min(1)@Max(10) Integer rider_capacity){}
  record Near(@DecimalMin("-90")@DecimalMax("90") double lat,@DecimalMin("-180")@DecimalMax("180") double lng){}
  record EvalActor(String id,String token,Integer capacity){}
  record EvalResponse(List<EvalActor> riders,List<EvalActor> restaurants,List<EvalActor> customers){}

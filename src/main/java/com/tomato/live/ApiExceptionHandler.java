@@ -5,6 +5,10 @@ import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 
@@ -14,7 +18,8 @@ public class ApiExceptionHandler {
  ResponseEntity<ApiDtos.ErrorResponse> handle(ApiException e,HttpServletRequest r){
   return ResponseEntity.status(e.status).body(new ApiDtos.ErrorResponse(Instant.now().toString(),e.status.value(),e.code,e.getMessage(),r.getRequestURI()));
  }
- @ExceptionHandler({MethodArgumentNotValidException.class,ConstraintViolationException.class,IllegalArgumentException.class})
+ @ExceptionHandler({MethodArgumentNotValidException.class,ConstraintViolationException.class,IllegalArgumentException.class,
+  HttpMessageNotReadableException.class,MissingServletRequestParameterException.class,MethodArgumentTypeMismatchException.class,MissingRequestHeaderException.class})
  ResponseEntity<ApiDtos.ErrorResponse> validation(Exception e,HttpServletRequest r){
   return ResponseEntity.badRequest().body(new ApiDtos.ErrorResponse(Instant.now().toString(),400,"VALIDATION_ERROR","Invalid request",r.getRequestURI()));
  }

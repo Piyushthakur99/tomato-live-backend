@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
+import java.security.MessageDigest;
 
 @RestController @RequestMapping("/api/payments")
 public class PaymentController {
@@ -26,17 +27,21 @@ public class PaymentController {
    var parts=signature.split(",");Map<String,String> values=new HashMap<>();
    for(var p:parts){var i=p.indexOf('=');if(i>0)values.put(p.substring(0,i),p.substring(i+1));}
    long timestamp=Long.parseLong(values.getOrDefault("t","0"));
-   if(Math.abs(Instant.now().getEpochSecond()-timestamp)>replayWindow)throw new ApiExceptionHandler.ApiException(HttpStatus.UNAUTHORIZED,"INVALID_SIGNATURE","Signature timestamp outside replay window");
+   long current=Instant.now().getEpochSecond();
+   if(timestamp<current-replayWindow||timestamp>current+replayWindow)throw new ApiExceptionHandler.ApiException(HttpStatus.UNAUTHORIZED,"INVALID_SIGNATURE","Signature timestamp outside replay window");
    String expected=hmac(timestamp+"."+raw);
    String supplied=values.getOrDefault("v1","");
-   if(supplied.length()!=expected.length()||!constantEquals(supplied,expected))throw new ApiExceptionHandler.ApiException(HttpStatus.UNAUTHORIZED,"INVALID_SIGNATURE","Invalid webhook signature");
+   if(!MessageDigest.isEqual(supplied.getBytes(StandardCharsets.US_ASCII),expected.getBytes(StandardCharsets.US_ASCII)))
+    throw new ApiExceptionHandler.ApiException(HttpStatus.UNAUTHORIZED,"INVALID_SIGNATURE","Invalid webhook signature");
    JsonNode body=mapper.readTree(raw);
    String eventId=body.path("id").asText();
+   if(eventId.isBlank())throw new ApiExceptionHandler.ApiException(HttpStatus.BAD_REQUEST,"INVALID_WEBHOOK","Webhook event ID is required");
    if(events.findByEventId(eventId).isPresent())return Map.of("id",eventId,"status","already_processed");
    if(!"payment.succeeded".equals(body.path("type").asText()))return Map.of("id",eventId,"status","ignored");
    JsonNode data=body.path("data");UUID orderId=UUID.fromString(data.path("order_id").asText());
    BigDecimal amount=new BigDecimal(data.path("amount").asText());
    var order=orders.findWithLockById(orderId).orElseThrow(()->new ApiExceptionHandler.ApiException(HttpStatus.NOT_FOUND,"NOT_FOUND","Order not found"));
+   if(events.findByEventId(eventId).isPresent())return Map.of("id",eventId,"status","already_processed");
    if(amount.compareTo(order.getTotal())!=0)throw new ApiExceptionHandler.ApiException(HttpStatus.BAD_REQUEST,"PAYMENT_AMOUNT_MISMATCH","Payment amount does not match order total");
    order.setPaymentVerified(true);if(order.getStatus()==OrderEntity.Status.PLACED)order.setStatus(OrderEntity.Status.ACCEPTED);
    orders.save(order);
@@ -49,5 +54,4 @@ public class PaymentController {
   byte[] digest=mac.doFinal(data.getBytes(StandardCharsets.UTF_8));StringBuilder sb=new StringBuilder();
   for(byte b:digest)sb.append(String.format("%02x",b&0xff));return sb.toString();
  }
- private boolean constantEquals(String a,String b){int d=0;for(int i=0;i<Math.min(a.length(),b.length());i++)d|=a.charAt(i)^b.charAt(i);return d==0&&a.length()==b.length();}
 }
