@@ -2,6 +2,8 @@
 
 Tomato Live is a Spring Boot 3 modular-monolith backend for order dispatch and live rider tracking.
 
+**GitHub:** [Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend)
+
 ## Features
 - JWT registration/login with CUSTOMER, RESTAURANT, RIDER, and ADMIN roles
 - Idempotent order creation and legal status transitions
@@ -39,7 +41,7 @@ Compose starts PostgreSQL and Redis with persistent volumes and waits for both h
 | DATABASE_USERNAME | Database user | sa |
 | DATABASE_PASSWORD | Database password | empty |
 | REDIS_URL | Redis URL | redis://localhost:6379 |
-| JWT_SECRET | JWT signing secret | local development secret |
+| JWT_SECRET | JWT signing secret (required, at least 32 bytes) | none |
 | WEBHOOK_SECRET | HMAC secret | whsec_aiopen_r2_test |
 | EVAL_ACTORS_ENABLED | Enable eval actor endpoint | false |
 | PORT | Render-provided HTTP port | 10000 on Render |
@@ -102,7 +104,7 @@ Deployment target: Render (Docker web service), Neon (managed PostgreSQL), and U
 
 Render supports streamed HTTP responses; SSE sends comments every 20 seconds and closes after five minutes. Render documents HTTP responses up to 100 minutes. See [Render web services](https://render.com/docs/web-services), [Neon TLS](https://neon.com/docs/connect/connect-securely), and [Upstash Redis TLS URLs](https://upstash.com/docs/redis/howto/connect-client).
 
-**Live URL:** not yet deployed. See [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md) for remaining publication/deployment actions.
+**Live URL:** not deployed. The public GitHub repository is available at [Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend). Render, Neon, and Upstash provisioning and live endpoint verification remain pending; see [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md).
 
 ## Known verification limits
 - Automated integration tests use real Spring/JPA transactions with H2 and a mocked Redis adapter; PostgreSQL, Redis expiry/GEO behavior, and Docker Compose were unavailable locally.

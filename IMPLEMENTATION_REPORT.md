@@ -25,10 +25,10 @@ The full runtime test suite does not use PostgreSQL or Redis. Docker, `psql`, `r
 
 ## Deployment status
 
-- GitHub CLI authentication is available, but the local repository has no remote. Public repository creation awaits explicit confirmation; no push has occurred.
-- No Render/Neon/Upstash dashboard authorization or provider CLI was available.
-- No live URL or Swagger URL exists.
-- A public GitHub repository has not been created.
+- Public GitHub repository: [https://github.com/Piyushthakur99/tomato-live-backend](https://github.com/Piyushthakur99/tomato-live-backend).
+- The current `master` branch was published at commit `5d0467414a700031c13bf20913bf4beb87af4f50`; the local worktree is clean.
+- No Render/Neon/Upstash provisioning or live deployment was performed; no live application or Swagger URL exists.
+- The published Git history includes the obsolete development-only JWT fallback described above. It is removed from current runtime configuration; history was not rewritten.
 
 ## Deployment instructions and configuration
 
@@ -51,7 +51,7 @@ The Neon connection must be supplied as a JDBC URL, not raw `postgresql://`; TLS
 
 ## Remaining limitations
 
-- No hosting dashboard authorization, public URL, or repository remote was provided. Render creation and Neon/Upstash provisioning remain pending.
+- Render creation and Neon/Upstash provisioning remain pending. After deployment, test the public URL for health, docs, actor-token role authentication, order/payment/rider flows, SSE, and support before reporting it live.
 - PostgreSQL/Redis-backed integration checks and Docker Compose startup are still needed.
 - The dispatch queue is durable database polling of READY orders, not Redis Streams; multi-instance locking is implemented but still needs PostgreSQL verification.
 - AI support is intentionally deterministic rather than LLM-powered.
