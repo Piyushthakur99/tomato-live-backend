@@ -48,7 +48,16 @@ Compose starts PostgreSQL and Redis with persistent volumes and waits for both h
 | PORT | Render-provided HTTP port | 10000 on Render |
 | SERVER_PORT | Local fallback HTTP port | 8080 |
 
-For Render, the application reads Render's `PORT` first (normally `10000`) and falls back to `SERVER_PORT`. Neon `jdbc:postgresql://` URLs and provider `postgresql://`/`postgres://` URLs are accepted; provider URLs are normalized to JDBC and any embedded user-info is removed. Set `DATABASE_USERNAME` and `DATABASE_PASSWORD` separately, and preserve the URL's TLS options. Use Neon's pooled URL for `DATABASE_URL` application traffic and its direct (non-pooled) URL for the required `DATABASE_URL_UNPOOLED` Flyway migrations. Upstash TCP Redis must use a `rediss://default:<token>@<host>:<port>` URL.
+For Render, the application reads Render's `PORT` first (normally `10000`) and falls back to `SERVER_PORT`. Use these credential-free Neon URL formats:
+
+```text
+DATABASE_URL=jdbc:postgresql://<POOLED_HOST>/<DATABASE>?sslmode=require&channel_binding=require
+DATABASE_URL_UNPOOLED=jdbc:postgresql://<DIRECT_HOST>/<DATABASE>?sslmode=require&channel_binding=require
+DATABASE_USERNAME=<Neon username>
+DATABASE_PASSWORD=<Neon password>
+```
+
+Use the pooled host for application traffic and the direct host for Flyway migrations. `postgres://`, `postgresql://`, and already-prefixed `jdbc:postgresql://` URLs are accepted; any embedded username/password is stripped before either PostgreSQL driver receives the URL. Credentials are applied separately from `DATABASE_USERNAME` and `DATABASE_PASSWORD`. Upstash TCP Redis must use a `rediss://default:<token>@<host>:<port>` URL.
 
 ## API
 - `POST /api/auth/register`
@@ -86,7 +95,7 @@ Activate the `prod` profile and supply PostgreSQL JDBC or provider-scheme `DATAB
 ## Deployment
 Deployment target: Render (Docker web service), the existing Neon PostgreSQL database, and the existing Upstash Redis database. [render.yaml](./render.yaml) describes the Render service and prompts for credentials; it does not create Neon/Upstash accounts or services. Use the same region for all services.
 
-1. Use the Neon pooled connection for `DATABASE_URL` and direct (non-pooled) connection for `DATABASE_URL_UNPOOLED`. Either provide credential-free `jdbc:postgresql://` URLs or Neon `postgresql://`/`postgres://` URLs; the application normalizes the latter and strips embedded user-info. Set `DATABASE_USERNAME` and `DATABASE_PASSWORD` separately from Neon’s connection details, and preserve TLS options (prefer `sslmode=verify-full` with the JVM SSL factory).
+1. Configure the pooled and direct Neon URLs in the exact format shown above, with `DATABASE_URL` using the pooled host and `DATABASE_URL_UNPOOLED` using the direct host. Enter `DATABASE_USERNAME` and `DATABASE_PASSWORD` separately in Render; do not embed credentials in either URL. The application also strips embedded credentials if a provider URL is supplied.
 2. Use the existing Upstash Redis database and copy its current TCP/TLS connection URL into `REDIS_URL` as `rediss://default:<token>@<endpoint>:<port>`. After credential rotation, update both the ignored local `.env.local` and Render directly. Do not use Upstash REST credentials.
 3. Generate a JWT secret locally without displaying it, then paste it directly into Render's `JWT_SECRET` secret field:
 
@@ -112,7 +121,7 @@ Render supports streamed HTTP responses; SSE sends comments every 20 seconds and
 - Upstash Redis Free provides 250 MB data, 500,000 commands/month, 10 GB bandwidth and one database. Rider scans, location updates and dispatch lookups consume commands; hitting limits can make those operations fail until reset.
 - Do not send synthetic keep-alive traffic. Accept cold starts and monitor each provider's usage dashboard. Render may suspend a Free service that initiates unusually high public traffic, including requests to Neon and Upstash.
 
-**Render service:** [tomato-live-backend](https://tomato-live-backend-yptt.onrender.com) is a Free Docker web service. The latest failed deployment (`0f5dc40`) logged Hikari's `url must start with "jdbc"` error. The tested URL-normalization fix is published on `master` as `d6a7bf1`, but the service has not redeployed (automatic deploys are off). Render has the expected database, Redis, JWT, webhook, profile, and evaluation variable names, and no `SPRING_DATASOURCE_URL` override; values were not inspected. Rotate `JWT_SECRET` in Render before manually deploying because a secret-like value appeared in an IDE selection. No public endpoint or provider connectivity is currently verified. See [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md).
+**Render service:** [tomato-live-backend](https://tomato-live-backend-yptt.onrender.com) is a Free Docker web service. The latest failed deployment reported a PostgreSQL URL containing username/password in its authority, which the driver tried to parse as a port. The published fix strips URL user-info from both datasource URLs and keeps `DATABASE_USERNAME` / `DATABASE_PASSWORD` separate. Automatic deploys are off; the service has not been redeployed or verified. Render has the expected environment variable names and no `SPRING_DATASOURCE_URL` override; values were not inspected. Rotate `JWT_SECRET` in Render before manually deploying because a secret-like value appeared in an IDE selection. See [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md).
 
 ## Known verification limits
 - Automated integration tests use real Spring/JPA transactions with H2 and a mocked Redis adapter; PostgreSQL, Redis expiry/GEO behavior, and Docker Compose were unavailable locally.

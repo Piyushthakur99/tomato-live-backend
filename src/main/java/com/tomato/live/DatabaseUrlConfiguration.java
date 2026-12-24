@@ -74,16 +74,16 @@ public class DatabaseUrlConfiguration {
         }
 
         String candidate = url.trim();
+        if (candidate.startsWith("jdbc:postgresql://")) {
+            return stripPostgresCredentials(candidate, propertyName);
+        }
         if (candidate.startsWith("jdbc:")) {
-            if (requirePostgres && !candidate.startsWith("jdbc:postgresql://")) {
+            if (requirePostgres) {
                 throw new IllegalArgumentException(propertyName + " must use a PostgreSQL JDBC URL in prod");
             }
             return candidate;
         }
-        if (candidate.startsWith("postgresql://")) {
-            return toJdbcPostgresUrl(candidate, propertyName);
-        }
-        if (candidate.startsWith("postgres://")) {
+        if (candidate.startsWith("postgresql://") || candidate.startsWith("postgres://")) {
             return toJdbcPostgresUrl(candidate, propertyName);
         }
         throw new IllegalArgumentException(
@@ -91,24 +91,28 @@ public class DatabaseUrlConfiguration {
     }
 
     private static String toJdbcPostgresUrl(String url, String propertyName) {
+        String providerUrl = url.startsWith("postgresql://")
+                ? "jdbc:" + url
+                : "jdbc:postgresql://" + url.substring("postgres://".length());
+        return stripPostgresCredentials(providerUrl, propertyName);
+    }
+
+    private static String stripPostgresCredentials(String url, String propertyName) {
         try {
-            URI uri = URI.create(url);
-            String authority = uri.getRawAuthority();
-            if (authority == null || uri.getHost() == null) {
+            String prefix = "jdbc:postgresql://";
+            String remainder = url.substring(prefix.length());
+            int pathStart = remainder.indexOf('/');
+            if (pathStart <= 0) {
                 throw new IllegalArgumentException();
             }
+            String authority = remainder.substring(0, pathStart);
             int userInfoEnd = authority.lastIndexOf('@');
             if (userInfoEnd >= 0) {
                 authority = authority.substring(userInfoEnd + 1);
             }
-            StringBuilder jdbcUrl = new StringBuilder("jdbc:postgresql://")
-                    .append(authority)
-                    .append(uri.getRawPath() == null ? "" : uri.getRawPath());
-            if (uri.getRawQuery() != null) {
-                jdbcUrl.append('?').append(uri.getRawQuery());
-            }
-            String result = jdbcUrl.toString();
-            if (!result.startsWith("jdbc:postgresql://")) {
+            String result = prefix + authority + remainder.substring(pathStart);
+            URI uri = URI.create(result.substring("jdbc:".length()));
+            if (uri.getHost() == null || uri.getRawPath() == null || uri.getRawPath().isBlank()) {
                 throw new IllegalArgumentException();
             }
             return result;

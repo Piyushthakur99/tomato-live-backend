@@ -16,15 +16,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DatabaseUrlConfigurationTest {
     @Test
-    void convertsNeonUriToJdbcUrlAndRemovesEmbeddedCredentials() {
+    void removesEmbeddedCredentialsAndPreservesConnectionQueryOptionsForAllPostgresSchemes() {
+        String query = "sslmode=require&channel_binding=require";
         assertEquals(
-                "jdbc:postgresql://db.example.test/app?sslmode=verify-full",
+                "jdbc:postgresql://db.example.test/app?" + query,
                 DatabaseUrlConfiguration.toJdbcUrl(
-                        "postgresql://user:password@db.example.test/app?sslmode=verify-full",
+                        "postgresql://user:p@ss:word@db.example.test/app?" + query,
                         "DATABASE_URL"));
         assertEquals(
-                "jdbc:postgresql://db.example.test/app",
-                DatabaseUrlConfiguration.toJdbcUrl("postgres://user:password@db.example.test/app", "DATABASE_URL"));
+                "jdbc:postgresql://db.example.test/app?" + query,
+                DatabaseUrlConfiguration.toJdbcUrl(
+                        "postgres://user:p@ss:word@db.example.test/app?" + query,
+                        "DATABASE_URL"));
+        assertEquals(
+                "jdbc:postgresql://db.example.test/app?" + query,
+                DatabaseUrlConfiguration.toJdbcUrl(
+                        "jdbc:postgresql://user:p@ss:word@db.example.test/app?" + query,
+                        "DATABASE_URL"));
     }
 
     @Test
@@ -45,12 +53,15 @@ class DatabaseUrlConfigurationTest {
     @Test
     void applicationDatasourceUsesPooledUrlAndSeparateCredentials() {
         DataSourceProperties properties = new DataSourceProperties();
-        properties.setUrl("postgresql://url-user:url-password@pooled.example.test/app?sslmode=verify-full");
+        properties.setUrl(
+                "postgresql://url-user:p@ss:word@pooled.example.test/app?sslmode=require&channel_binding=require");
         properties.setUsername("database-user");
         properties.setPassword("database-password");
 
         try (var dataSource = new DatabaseUrlConfiguration().dataSource(properties, new MockEnvironment())) {
-            assertEquals("jdbc:postgresql://pooled.example.test/app?sslmode=verify-full", dataSource.getJdbcUrl());
+            assertEquals(
+                    "jdbc:postgresql://pooled.example.test/app?sslmode=require&channel_binding=require",
+                    dataSource.getJdbcUrl());
             assertEquals("database-user", dataSource.getUsername());
             assertEquals("database-password", dataSource.getPassword());
         }
@@ -62,12 +73,15 @@ class DatabaseUrlConfigurationTest {
                 .jdbcProperties(Map.of("connectTimeout", "10", "socketTimeout", "30"));
 
         DatabaseUrlConfiguration.flywayCustomizer(
-                        "postgresql://url-user:url-password@direct.example.test/app?sslmode=verify-full",
+                        "jdbc:postgresql://url-user:p@ss:word@direct.example.test/app"
+                                + "?sslmode=require&channel_binding=require",
                         "database-user",
                         "database-password")
                 .customize(configuration);
 
-        assertEquals("jdbc:postgresql://direct.example.test/app?sslmode=verify-full", configuration.getUrl());
+        assertEquals(
+                "jdbc:postgresql://direct.example.test/app?sslmode=require&channel_binding=require",
+                configuration.getUrl());
         assertEquals("database-user", configuration.getUser());
         assertEquals("database-password", configuration.getPassword());
         assertEquals(Map.of("connectTimeout", "10", "socketTimeout", "30"), configuration.getJdbcProperties());
